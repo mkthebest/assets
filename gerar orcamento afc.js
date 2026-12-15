@@ -58,9 +58,9 @@ const COIFA_COM_FILTRO = 2200;
 const COIFA_SEM_FILTRO = 1800;
 
 // Corrimão (seção 4.6 corrigida 28/05)
-const TUBO = { "1.5": 120, "2": 140, "1": 90, "0.75": 60 }; // R$/m por bitola
+const TUBO = { "1.5": 130, /* 1.1/2" = R$130/m (Maikon 15/12/2026; era 120) */ "2": 140, "1": 90, "0.75": 60 }; // R$/m por bitola
 const TUBO_PADRAO = "1.5";
-const CURVA_180 = 180;
+const CURVA_180 = 190; // Maikon 15/12/2026
 
 // ── ESPELHO / DOBRA DA CHAPA ──────────────────────────────────
 // A chapa consome a ALTURA DO ESPELHO + a DOBRA fixa de 6cm.
@@ -254,15 +254,17 @@ function calcSistema(p) {
  * curvas 180° = qtd × 180 (acessibilidade: mínimo 2).
  */
 function calcCorrimao(p) {
+  // Maikon 15/12/2026: comp = metragem do CORRIMÃO PRONTO de UM lado (cotas + 0,30 por curva).
+  // Tubo = comp x 2 (duplo) x lados (1 ou 2) + 1 m por coluna. Curva 180° à parte.
   const rpm = TUBO[p.bitola || TUBO_PADRAO];
-  const tubos = 2 * p.comp * rpm;
+  const lados = p.lados === 2 ? 2 : 1;
   const nCol = (p.colunas != null) ? p.colunas : Math.max(2, Math.ceil(p.comp / 1.30));
-  const colunas = nCol * rpm;
   const nCurv = p.acessibilidade ? Math.max(2, p.curvas || 0) : (p.curvas || 0);
-  const curvas = nCurv * CURVA_180;
-  const valor = arred(tubos + colunas + curvas);
-  const bit = (p.bitola || TUBO_PADRAO).replace('.', '.') ;
-  return { valor, spec: [`Corrimão em aço inox, ${p.comp.toFixed(2).replace('.', ',')}m, tubo ${bit}", ${nCol} colunas${nCurv? `, ${nCurv} curvas 180°`:''}.`] };
+  const metrosTubo = 2 * lados * p.comp + nCol;
+  const valor = arred(metrosTubo * rpm + nCurv * CURVA_180);
+  const bit = (p.bitola || TUBO_PADRAO) === '1.5' ? '1.1/2' : (p.bitola || TUBO_PADRAO);
+  const m = p.comp.toFixed(2).replace('.', ',');
+  return { valor, metrosTubo, spec: [`Corrimão${p.local?` para ${p.local}`:''} em tubo de aço inox de ${bit}", duplo${lados===2?' dos 2 lados':''}, modelo acessibilidade, ${m} metros${nCurv? `, com ${nCurv} curvas 180°`:''}.`] };
 }
 
 /**
@@ -326,6 +328,11 @@ if (require.main === module) {
     { nome: 'Mesa 2,00x0,70 + 2 cubas 50x40x40 (esperado 4594)', peca: { tipo:'mesa', comp:2.00, larg:0.70, cubas:['50x40x40','50x40x40'] }, esperado: 4594 },
     // sem espelho: tampo (1,30)x(0,66)x585 = 501,93 + saiote 315,90 + cuba 700 + pés 300 = 1817,83 -> 1818
     { nome: 'Mesa 1,20x0,60 sem espelho + cuba 50x40x25 (esperado 1818)', peca: { tipo:'mesa', comp:1.20, larg:0.60, espelho:false, cubas:['50x40x25'] }, esperado: 1818 },
+    // ── Corrimão (Maikon 15/12/2026, Ordem 35.1): tubo 1.1/2" R$130/m, curva 180° R$190, coluna = 1 m ──
+    // Escada dos 2 lados: (3,80 x 4 + 3 col) = 18,20 m x 130 = 2366 + 4 x 190 = 760 -> 3126
+    { nome: 'Corrimão escada 3,80m duplo dos 2 lados, 3 col, 4 curvas (esperado 3126)', peca: { tipo:'corrimao', local:'escada', comp:3.80, lados:2, colunas:3, curvas:4, acessibilidade:true }, esperado: 3126 },
+    // Rampa (externo+interno somados = 21,19): (21,19 x 2 + 17 col) = 59,38 m x 130 = 7719,40 + 760 = 8479,40 -> 8480
+    { nome: 'Corrimão rampa 21,19m duplo, 17 col, 4 curvas (esperado 8480)', peca: { tipo:'corrimao', local:'rampa', comp:21.19, colunas:17, curvas:4, acessibilidade:true }, esperado: 8480 },
   ];
   let ok = true;
   for (const t of testes) {
